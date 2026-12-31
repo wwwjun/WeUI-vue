@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/vue";
+import { h, nextTick } from "vue";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import Select from "./Select.vue";
@@ -10,10 +11,10 @@ const options = [
 ];
 
 const SingleHost = {
-  props: ["options", "placeholder", "label", "value"],
+  props: ["options", "placeholder", "label", "value", "defaultValue"],
   emits: ["update:value", "change"],
   template: `
-    <Select :options="options" :placeholder="placeholder" :label="label" :value="value" @update:value="(v) => $emit('update:value', v)" @change="(v) => $emit('change', v)" />
+    <Select :options="options" :placeholder="placeholder" :label="label" :value="value" :defaultValue="defaultValue" @update:value="(v) => $emit('update:value', v)" @change="(v) => $emit('change', v)" />
   `,
   components: { Select },
 };
@@ -132,5 +133,37 @@ describe("Select", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await Promise.resolve();
     expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("受控只回调：父级不回写时选中不自行变更", async () => {
+    const log: string[][] = [];
+    const Controlled = {
+      props: ["options"],
+      setup(props: { options: typeof options }) {
+        return () =>
+          h(Select, {
+            options: props.options,
+            value: ["song"],
+            "onUpdate:value": (v: string[]) => log.push(v),
+          });
+      },
+      components: { Select },
+    };
+    render(Controlled, { props: { options } });
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByRole("option", { name: "元代" }));
+    expect(log).toEqual([["yuan"]]);
+    await nextTick();
+    // 回显仍是受控值
+    expect(screen.getByRole("button").textContent).toContain("宋代");
+  });
+
+  it("非受控：defaultValue 初始生效，选中后内部维护", async () => {
+    const { emitted } = render(SingleHost, { props: { options, defaultValue: ["song"] } });
+    expect(screen.getByRole("button").textContent).toContain("宋代");
+    await userEvent.click(screen.getByRole("button"));
+    await userEvent.click(screen.getByRole("option", { name: "元代" }));
+    expect(emitted().change).toEqual([[["yuan"]]]);
+    expect(screen.getByRole("button").textContent).toContain("元代");
   });
 });

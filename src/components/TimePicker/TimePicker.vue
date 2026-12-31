@@ -47,10 +47,19 @@ const { hours, minutes } = buildTimeColumns(props.minuteStep);
 const initialParts = timeParts(value.value);
 const hour = ref(initialParts.hour);
 const minute = ref(initialParts.minute);
+// 最近一次 commit 的值：区分「内部 commit」（value 随之变化）与「受控父级未采纳」（value 未变，草稿拉回）
+const committed = ref<string | null>(null);
 watch(value, (next) => {
   const parts = timeParts(next);
   hour.value = parts.hour;
   minute.value = parts.minute;
+  draft.value = next;
+});
+watch(committed, (c) => {
+  if (c === null) return;
+  // 受控父级未采纳本次提交（value 未变）→ 草稿拉回受控值，保证显示与受控语义一致
+  if (value.value !== c) draft.value = value.value;
+  committed.value = null;
 });
 
 const panelRef = ref<HTMLElement | null>(null);
@@ -70,6 +79,7 @@ const floating = useFloating({
 
 function commit(next: string, prev: string) {
   if (Object.is(next, prev)) return;
+  committed.value = next;
   if (model.value === undefined) ownValue.value = next;
   else model.value = next;
   draft.value = next;

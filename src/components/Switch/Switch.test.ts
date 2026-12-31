@@ -44,4 +44,26 @@ describe("Switch", () => {
     expect(track.querySelector(".ax-switch__text--on")).toHaveTextContent("开启");
     expect(track.querySelector(".ax-switch__text--off")).toHaveTextContent("关闭");
   });
+
+  it("受控 v-model：切换时回调 update:modelValue 带当前值", async () => {
+    const log: boolean[] = [];
+    const Controlled = defineComponent({
+      setup() {
+        return () =>
+          h(Switch, { modelValue: false, "onUpdate:modelValue": (v: boolean | undefined) => log.push(Boolean(v)) }, () => "通知推送");
+      },
+    });
+    render(Controlled);
+    const sw = screen.getByRole("switch");
+    await userEvent.click(sw);
+    expect(log).toEqual([true]);
+  });
+
+  it("非受控：不传 modelValue 时内部维护状态并回调", async () => {
+    const { emitted } = render(Switch, { slots: { default: "通知推送" } });
+    const sw = screen.getByRole("switch");
+    await userEvent.click(sw);
+    expect(sw).toBeChecked();
+    expect(emitted()["update:modelValue"]).toEqual([[true]]);
+  });
 });

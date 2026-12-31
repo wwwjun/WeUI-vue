@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/vue";
 import userEvent from "@testing-library/user-event";
-import { defineComponent, h, ref } from "vue";
+import { defineComponent, h, ref, nextTick } from "vue";
 import { describe, expect, it } from "vitest";
 import Input from "./Input.vue";
 
@@ -116,5 +116,22 @@ describe("Input", () => {
   it("使用方传入的 id 优先于自动生成的 id", () => {
     render(Input, { attrs: { id: "my-input" }, slots: { label: "标签" } });
     expect(screen.getByLabelText("标签")).toHaveAttribute("id", "my-input");
+  });
+
+  it("受控输入：每次击键触发 update:modelValue 并带当前完整值", async () => {
+    const log: string[] = [];
+    const Controlled = defineComponent({
+      setup() {
+        return () => h(Input, { modelValue: "宋", "onUpdate:modelValue": (v: string | undefined) => log.push(v ?? "") });
+      },
+    });
+    render(Controlled);
+    const input = screen.getByRole("textbox") as HTMLInputElement;
+    await userEvent.type(input, "代");
+    // 每次击键都回调并带当前完整值
+    expect(log).toEqual(["宋代"]);
+    await nextTick();
+    // defineModel 按框架语义乐观更新显示（父级不回写时本地值跟随）
+    expect(input.value).toBe("宋代");
   });
 });

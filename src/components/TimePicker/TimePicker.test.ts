@@ -1,6 +1,7 @@
-import { render, screen, fireEvent } from "@testing-library/vue";
+import { render, screen, fireEvent, within } from "@testing-library/vue";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { defineComponent, h, nextTick } from "vue";
 import TimePicker from "./TimePicker.vue";
 
 const hourList = () => screen.getByRole("listbox", { name: "时" });
@@ -69,5 +70,38 @@ describe("TimePicker", () => {
   it("disabled 状态不可输入", () => {
     render(TimePicker, { props: { disabled: true } });
     expect(screen.getByRole("combobox")).toBeDisabled();
+  });
+
+  it("受控只回调：父级不回写时输入框保持受控值", async () => {
+    const updateLog: string[] = [];
+    const Controlled = defineComponent({
+      setup() {
+        return () =>
+          h(TimePicker, {
+            value: "08:30",
+            "onUpdate:value": (v: string) => updateLog.push(v),
+            onChange: () => {},
+          });
+      },
+    });
+    render(Controlled);
+    const input = screen.getByRole("combobox") as HTMLInputElement;
+    await userEvent.clear(input);
+    await userEvent.type(input, "9:5{Enter}");
+    await nextTick();
+    // 受控语义：提交被父级未采纳 → 输入框拉回受控值
+    expect(input.value).toBe("08:30");
+    expect(updateLog).toContain("09:05");
+  });
+
+  it("受控外部改值：输入框与面板高亮列同步", async () => {
+    const { rerender } = render(TimePicker, { props: { value: "08:30" } });
+    const input = screen.getByRole("combobox") as HTMLInputElement;
+    rerender({ value: "09:15" });
+    await nextTick();
+    expect(input.value).toBe("09:15");
+    await userEvent.click(input);
+    expect(within(hourList()).getByRole("option", { name: "09" })).toHaveAttribute("aria-selected", "true");
+    expect(within(minuteList()).getByRole("option", { name: "15" })).toHaveAttribute("aria-selected", "true");
   });
 });
