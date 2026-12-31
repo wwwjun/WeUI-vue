@@ -6,6 +6,7 @@
 import { computed, ref, useAttrs, useId, type InputHTMLAttributes } from "vue";
 import { cx } from "../../utils";
 import Icon from "../Icon/Icon.vue";
+import { clampNumber, numberBounds } from "@weui-skill/core";
 
 export interface InputNumberProps {
   /** 步长，默认 1 */
@@ -35,11 +36,7 @@ const ownId = useId();
 const inputId = computed(() => ((attrs.id as string | undefined) ?? ownId) as string);
 
 function clamp(next: number) {
-  let out = next;
-  if (props.min !== undefined) out = Math.max(props.min, out);
-  if (props.max !== undefined) out = Math.min(props.max, out);
-  // 精度
-  return Number(out.toFixed(props.precision));
+  return clampNumber(next, { min: props.min, max: props.max, precision: props.precision });
 }
 
 const inner = ref<number | undefined>(props.defaultValue);
@@ -66,8 +63,9 @@ function bump(delta: number) {
   emit("change", next);
 }
 
-const atMin = computed(() => current.value !== undefined && props.min !== undefined && current.value <= props.min);
-const atMax = computed(() => current.value !== undefined && props.max !== undefined && current.value >= props.max);
+const bounds = computed(() => numberBounds(current.value, props.min, props.max));
+const atMin = computed(() => bounds.value.atMin);
+const atMax = computed(() => bounds.value.atMax);
 
 function onKeyDown(event: KeyboardEvent) {
   if (event.key === "ArrowUp") {

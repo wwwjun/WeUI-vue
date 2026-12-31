@@ -43,11 +43,10 @@
 /* Grid · 12 列；窄屏堆叠为 1 列 */
 .ax-row {
   --row-gutter: var(--space-md);
-  --row-gutter-y: var(--row-gutter);
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   column-gap: var(--row-gutter);
-  row-gap: var(--row-gutter-y);
+  row-gap: var(--row-gutter-y, var(--row-gutter));
 }
 
 .ax-col {

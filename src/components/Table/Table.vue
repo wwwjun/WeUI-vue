@@ -10,25 +10,29 @@ import { cx } from "../../utils";
 import Icon from "../Icon/Icon.vue";
 import Skeleton from "../Skeleton/Skeleton.vue";
 import Dropdown from "../Dropdown/Dropdown.vue";
+import {
+  TABLE_INDENT,
+  TABLE_ROW_HEIGHT,
+  ariaSortOf,
+  collectRowLeaves,
+  defaultColumnSettings,
+  flattenRows,
+  loadSettings,
+  nextSortState,
+  orderedColumns as resolveColumns,
+  rowCheckState as resolveRowCheckState,
+  saveSettings,
+  sortRows,
+  subtreeLeafKeys,
+  toggleKey,
+  toggleKeys,
+  virtualWindow,
+  type ColumnSettings,
+  type TableColumn,
+  type TableRowData,
+} from "@weui-skill/core";
 
-export interface TableColumn {
-  key: string;
-  title: string;
-  /** 数字列右对齐等宽 */
-  align?: "left" | "right";
-  /** 建议列宽（px 数字），随列设置持久化顺序仅顺序参与 */
-  width?: number;
-  /** 固定列：sticky + 渐隐遮罩 */
-  fixed?: "left" | "right";
-  /** 可排序：点击表头切换升 / 降 / 不排 */
-  sorter?: (a: Record<string, unknown>, b: Record<string, unknown>) => number;
-}
-
-export interface TableRowData {
-  key: string;
-  children?: TableRowData[];
-  [field: string]: unknown;
-}
+export type { TableColumn, TableRowData };
 
 export interface TableProps {
   columns: TableColumn[];
@@ -62,11 +66,6 @@ const emit = defineEmits<{
 
 const selectedModel = defineModel<string[]>("selectedKeys");
 
-const VIRTUAL_THRESHOLD = 100;
-const DEFAULT_ROW_H = 64;
-const COMPACT_ROW_H = 48;
-const INDENT = 24;
-
 const innerSelected = ref<Set<string>>(new Set(props.defaultSelectedKeys));
 const selected = computed<Set<string>>(() => (selectedModel.value !== undefined ? new Set(selectedModel.value) : innerSelected.value));
 
@@ -86,167 +85,68 @@ const tableRef = ref<HTMLTableElement | null>(null);
 /** 固定列 sticky 偏移：渲染后按表头实际宽度测量（列宽由内容决定，无法用常量公式） */
 const fixedOffsets = ref<{ left: Record<string, number>; right: Record<string, number> }>({ left: {}, right: {} });
 
-interface ColumnSettings {
-  order: string[];
-  hidden: string[];
-}
-
-function loadSettings(settingsKey: string, columns: TableColumn[]): ColumnSettings {
-  try {
-    const raw = localStorage.getItem(`ax-table:${settingsKey}`);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<ColumnSettings>;
-      const order = (parsed.order ?? []).filter((k) => columns.some((c) => c.key === k));
-      // 新增列补到末尾
-      for (const c of columns) if (!order.includes(c.key)) order.push(c.key);
-      return { order, hidden: (parsed.hidden ?? []).filter((k) => columns.some((c) => c.key === k)) };
-    }
-  } catch {
-    /* 损坏的持久化数据按无设置处理 */
-  }
-  return { order: columns.map((c) => c.key), hidden: [] };
-}
-
 // 列设置（持久化）
 const settings = ref<ColumnSettings>(
-  props.settingsKey ? loadSettings(props.settingsKey, props.columns) : { order: props.columns.map((c) => c.key), hidden: [] },
+  props.settingsKey ? loadSettings(props.settingsKey, props.columns) : defaultColumnSettings(props.columns),
 );
 watch(
   [() => props.settingsKey, settings],
   () => {
     if (!props.settingsKey) return;
-    localStorage.setItem(`ax-table:${props.settingsKey}`, JSON.stringify(settings.value));
+    saveSettings(props.settingsKey, settings.value);
   },
   { deep: true },
 );
 
-const orderedColumns = computed(() => {
-  const byKey = new Map(props.columns.map((c) => [c.key, c] as const));
-  return settings.value.order
-    .map((k) => byKey.get(k)!)
-    .filter(Boolean)
-    .filter((c) => !settings.value.hidden.includes(c.key));
-});
-
-const sortedRows = computed(() => {
-  if (!sortKey.value || !sortDir.value) return props.data;
-  const column = props.columns.find((c) => c.key === sortKey.value);
-  if (!column?.sorter) return props.data;
-  const sorted = [...props.data].sort(column.sorter);
-  return sortDir.value === "desc" ? sorted.reverse() : sorted;
-});
-
-interface FlatRow {
-  row: TableRowData;
-  depth: number;
-  hasChildren: boolean;
-  expanded: boolean;
-}
-
-/** 深度 ≤ 3 的展平（缩进 24/层，规范层级 ≤ 3） */
-function flattenRows(rows: TableRowData[], expandedSet: Set<string>, depth = 0, out: FlatRow[] = []): FlatRow[] {
-  if (depth > 3) return out;
-  for (const row of rows) {
-    const hasChildren = Boolean(row.children?.length);
-    out.push({ row, depth, hasChildren, expanded: hasChildren && expandedSet.has(row.key) });
-    if (hasChildren && expandedSet.has(row.key)) flattenRows(row.children!, expandedSet, depth + 1, out);
-  }
-  return out;
-}
-
+const visibleColumns = computed(() => resolveColumns(props.columns, settings.value));
+const sortedRows = computed(() => sortRows(props.data, props.columns, sortKey.value, sortDir.value));
 const flatRows = computed(() => flattenRows(sortedRows.value, expanded.value));
 
 // 虚拟滚动：>100 行启用，行高恒定
-const rowH = computed(() => (props.size === "lg" ? DEFAULT_ROW_H : COMPACT_ROW_H));
-const virtual = computed(() => flatRows.value.length > VIRTUAL_THRESHOLD);
-const overscan = 6;
-const start = computed(() =>
-  virtual.value ? Math.max(0, Math.floor(scrollTop.value / rowH.value) - overscan) : 0,
+const rowH = computed(() => TABLE_ROW_HEIGHT[props.size]);
+const win = computed(() =>
+  virtualWindow(flatRows.value.length, { scrollTop: scrollTop.value, viewportH: viewportH.value, rowH: rowH.value }),
 );
-const end = computed(() =>
-  virtual.value
-    ? Math.min(flatRows.value.length, Math.ceil((scrollTop.value + Math.max(viewportH.value, 600)) / rowH.value) + overscan)
-    : flatRows.value.length,
-);
+const virtual = computed(() => win.value.virtual);
+const start = computed(() => win.value.start);
+const end = computed(() => win.value.end);
 const visibleRows = computed(() => flatRows.value.slice(start.value, end.value));
 
 function toggleSort(column: TableColumn) {
   if (!column.sorter) return;
-  if (sortKey.value !== column.key) {
-    sortKey.value = column.key;
-    sortDir.value = "asc";
-  } else if (sortDir.value === "asc") {
-    sortDir.value = "desc";
-  } else {
-    sortKey.value = null;
-    sortDir.value = null;
-  }
+  const next = nextSortState({ key: sortKey.value, dir: sortDir.value }, column);
+  sortKey.value = next.key;
+  sortDir.value = next.dir;
 }
 
 function toggleExpand(key: string) {
-  const next = new Set(expanded.value);
-  if (next.has(key)) next.delete(key);
-  else next.add(key);
-  expanded.value = next;
+  expanded.value = toggleKey(expanded.value, key);
 }
 
 /** 全选按「当前可见顶层行」的整棵子树计 */
-const leafKeys = computed(() => {
-  const out: string[] = [];
-  const walk = (rows: TableRowData[]) => {
-    for (const row of rows) {
-      if (row.children?.length) walk(row.children);
-      else out.push(props.rowKey(row));
-    }
-  };
-  walk(sortedRows.value);
-  return out;
-});
+const leafKeys = computed(() => collectRowLeaves(sortedRows.value, props.rowKey));
 
 const selectedLeafCount = computed(() => leafKeys.value.filter((k) => selected.value.has(k)).length);
 const allSelected = computed(() => leafKeys.value.length > 0 && selectedLeafCount.value === leafKeys.value.length);
 const someSelected = computed(() => selectedLeafCount.value > 0 && !allSelected.value);
 
 function toggleAll() {
-  const next = new Set(selected.value);
-  if (allSelected.value) for (const k of leafKeys.value) next.delete(k);
-  else for (const k of leafKeys.value) next.add(k);
-  setSelect(next);
+  setSelect(toggleKeys(selected.value, leafKeys.value));
 }
 
 function toggleRow(row: TableRowData) {
-  const next = new Set(selected.value);
-  const subtree: string[] = [];
-  const walk = (r: TableRowData) => {
-    if (r.children?.length) r.children.forEach(walk);
-    else subtree.push(props.rowKey(r));
-  };
-  walk(row);
-  const allIn = subtree.every((k) => next.has(k));
-  for (const k of subtree) {
-    if (allIn) next.delete(k);
-    else next.add(k);
-  }
-  setSelect(next);
+  setSelect(toggleKeys(selected.value, subtreeLeafKeys(row, props.rowKey)));
 }
 
 function rowCheckState(row: TableRowData): boolean | "mixed" {
-  const subs: string[] = [];
-  const walk = (r: TableRowData) => {
-    if (r.children?.length) r.children.forEach(walk);
-    else subs.push(props.rowKey(r));
-  };
-  walk(row);
-  const n = subs.filter((k) => selected.value.has(k)).length;
-  return n === 0 ? false : n === subs.length ? true : "mixed";
+  return resolveRowCheckState(row, selected.value, props.rowKey);
 }
 
 function ariaSort(key: string) {
-  if (sortKey.value !== key) return undefined;
-  return sortDir.value === "asc" ? "ascending" : "descending";
+  return ariaSortOf({ key: sortKey.value, dir: sortDir.value }, key);
 }
 
-const hasFixed = computed(() => orderedColumns.value.some((c) => c.fixed));
+const hasFixed = computed(() => visibleColumns.value.some((c) => c.fixed));
 
 // 固定列偏移：从表头实际盒宽逐列累加（支持任意个左/右固定列；列宽随内容与视口变化，用 ResizeObserver 重算）
 let fixedObserver: ResizeObserver | undefined;
@@ -290,7 +190,7 @@ onMounted(() => {
   fixedObserver.observe(tableRef.value!);
 });
 
-watch([hasFixed, orderedColumns, () => props.selectable], computeFixedOffsets, { flush: "post" });
+watch([hasFixed, visibleColumns, () => props.selectable], computeFixedOffsets, { flush: "post" });
 
 onBeforeUnmount(() => fixedObserver?.disconnect());
 
@@ -376,7 +276,7 @@ function onScroll(event: Event) {
               />
             </th>
             <th
-              v-for="column in orderedColumns"
+              v-for="column in visibleColumns"
               :key="column.key"
               scope="col"
               :data-col="column.key"
@@ -404,19 +304,19 @@ function onScroll(event: Event) {
         </thead>
         <tbody>
           <tr v-if="props.loading">
-            <td :colspan="orderedColumns.length + (props.selectable ? 1 : 0)">
+            <td :colspan="visibleColumns.length + (props.selectable ? 1 : 0)">
               <Skeleton :lines="3" />
             </td>
           </tr>
           <tr v-else-if="flatRows.length === 0" class="ax-table__empty-row">
             <!-- 空态保留表头 -->
-            <td :colspan="orderedColumns.length + (props.selectable ? 1 : 0)" class="ax-table__empty">
+            <td :colspan="visibleColumns.length + (props.selectable ? 1 : 0)" class="ax-table__empty">
               {{ props.emptyText }}
             </td>
           </tr>
           <template v-else>
             <tr v-if="virtual && start > 0" aria-hidden="true" :style="{ height: `${start * rowH}px` }">
-              <td :colspan="orderedColumns.length + (props.selectable ? 1 : 0)" />
+              <td :colspan="visibleColumns.length + (props.selectable ? 1 : 0)" />
             </tr>
             <tr v-for="{ row, depth, hasChildren, expanded: rowExpanded } in visibleRows" :key="props.rowKey(row)" class="ax-table__row">
               <td
@@ -434,7 +334,7 @@ function onScroll(event: Event) {
                 />
               </td>
               <td
-                v-for="(column, colIndex) in orderedColumns"
+                v-for="(column, colIndex) in visibleColumns"
                 :key="column.key"
                 :data-col="column.key"
                 :class="
@@ -449,7 +349,7 @@ function onScroll(event: Event) {
               >
                 <span
                   v-if="colIndex === 0"
-                  :style="{ display: 'inline-block', width: `${INDENT * depth}px` }"
+                  :style="{ display: 'inline-block', width: `${TABLE_INDENT * depth}px` }"
                   aria-hidden="true"
                 />
                 <button
@@ -468,7 +368,7 @@ function onScroll(event: Event) {
               </td>
             </tr>
             <tr v-if="virtual && end < flatRows.length" aria-hidden="true" :style="{ height: `${(flatRows.length - end) * rowH}px` }">
-              <td :colspan="orderedColumns.length + (props.selectable ? 1 : 0)" />
+              <td :colspan="visibleColumns.length + (props.selectable ? 1 : 0)" />
             </tr>
           </template>
         </tbody>

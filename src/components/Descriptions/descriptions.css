@@ -21,18 +21,14 @@
 }
 
 .ax-descriptions__list {
-  /* 缺省单列；组件按 column prop 以内联样式下发 --desc-cols 覆盖 */
-  --desc-cols: 1;
   display: grid;
-  grid-template-columns: repeat(var(--desc-cols), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--desc-cols, 1), minmax(0, 1fr));
 }
 
 /* 单元格：dl 承载语义；horizontal 键值同行，span 走 CSS 变量（窄屏可整体降为单列） */
 .ax-descriptions__cell {
-  /* 缺省占 1 列；组件按 item.span 以内联样式下发 --desc-span 覆盖 */
-  --desc-span: 1;
   margin: 0;
-  grid-column: span var(--desc-span);
+  grid-column: span var(--desc-span, 1);
   padding: var(--space-2xs) 0;
   display: flex;
   align-items: baseline;

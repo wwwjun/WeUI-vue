@@ -164,10 +164,9 @@
   --select-tag-h: 24px;
   --select-line: 1px;
 
-  /* Menu：面板宽 220；选中指示线 2px；状态过渡 120ms */
+  /* Menu：面板宽 220；选中指示线 2px */
   --menu-width: 220px;
   --menu-line: 2px;
-  --menu-motion: 120ms;
 
   /* Modal：最大宽 480；确认徽章 24 */
   --modal-max: 480px;
@@ -218,9 +217,6 @@
   /* 勾选列宽：勾选框 + 两侧留白，固定列 sticky 偏移的基准 */
   --table-check-w: calc(var(--check-size) + var(--space-lg));
 
-  /* Table：排序箭头尺寸 */
-  --table-arrow: 14px;
-
   /* Carousel：指示点 4；固定比例容器 16:9 */
   --carousel-dot: 4px;
   --carousel-ratio: 16 / 9;
@@ -238,4 +234,18 @@
 
   /* FloatButton：位于 BackTop 上方 56 */
   --floatbutton-gap: 56px;
+
+  /* Menu：悬停/选中状态切换的过渡时长（快于 --motion-fast 的细节过渡） */
+  --menu-motion: 120ms;
+
+  /* Switch：原生 checkbox 视觉隐藏的 1px 占位尺寸 */
+  --switch-hidden: 1px;
+
+  /* Table：排序指示图标与表头文字同高 */
+  --table-arrow: 14px;
+
+  /* Descriptions / Grid：组件以行内样式覆盖的默认值（未覆盖时 1 列 / 继承行间距） */
+  --desc-cols: 1;
+  --desc-span: 1;
+  --row-gutter-y: var(--row-gutter);
 }

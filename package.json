@@ -367,6 +367,10 @@
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26"
   },
+  "dependencies": {
+    "@weui-skill/core": "file:../WeUI-core",
+    "@weui-skill/styles": "file:../WeUI-styles"
+  },
   "peerDependencies": {
     "vue": "^3.5.0"
   },

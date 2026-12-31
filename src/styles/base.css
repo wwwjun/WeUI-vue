@@ -4,8 +4,6 @@
   /* 焦点环：2px 实线 + 2px 偏移（契约常量，不属于任何风格 token） */
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
-  /* 视觉隐藏元素（开关的原生 checkbox）的占位尺寸：与 .ax-visually-hidden 的 1px 同源 */
-  --visually-hidden-size: 1px;
 }
 
 /* 小控件（图标按钮、开关、关闭按钮）的点击区外扩到 size.touch-min。

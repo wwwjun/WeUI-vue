@@ -35,6 +35,7 @@ const inputs: Record<string, string> = {
   resolver: join(root, "src/resolver.ts"),
   style: join(root, "src/styles/style.css"),
   "themes/song-aesthetic": join(root, "src/styles/themes/song-aesthetic.css"),
+  "themes/minimal": join(root, "src/styles/themes/minimal.css"),
   ...componentEntries,
   ...styleEntries,
 };
@@ -96,7 +97,8 @@ export default defineConfig({
       // vue 外部化；css 外部化：按需样式模块（components/<Dir>/style.js）里的 css import
       // 保留到产物里，由使用方 bundler 在打包时解析（模块图去重，element-plus 同款模式），
       // 因此 css 原文件必须随包发布（见下方 copy-on-demand-css 插件）
-      external: ["vue", /\.css$/],
+      // @weui-skill/core 为运行时依赖（三库共用内核），不折进产物，由使用方安装
+      external: ["vue", /\.css$/, "@weui-skill/core"],
       output: {
         assetFileNames: "[name][extname]",
       },

@@ -19,7 +19,8 @@ import {
   type CSSProperties,
   type Ref,
 } from "vue";
-import { computeOverlayPosition, focusableIn, lockScroll, trapFocus, type Placement } from "./_overlay";
+import { computeOverlayPosition, focusableIn, type Placement } from "./_overlay";
+import { openModalLayer, type ModalLayerHandle } from "@weui-skill/core";
 
 /**
  * 从触发器宿主元素解析第一个真实 DOM 元素作为浮层锚点。
@@ -230,55 +231,40 @@ export interface ModalLayerOptions {
 
 /**
  * 模态层（Modal / Drawer 通用）：滚动锁定、焦点锁定、Esc 关闭。
+ * 栈语义（多层同时打开仅栈顶层持有焦点陷阱与 Esc、滚动锁按层计数）统一由 @weui-skill/core 的
+ * openModalLayer 实现，本组合式函数只做 Vue 生命周期适配：面板挂载后入栈，关闭 / 卸载时出栈。
  * 面板常经由 Teleport 渲染、比本组件晚一帧才出现，所以锁在面板真正挂载后再启动。
  */
 export function useModalLayer(open: Ref<boolean>, options: ModalLayerOptions) {
-  let release: (() => void) | null = null;
-  let onDocKey: ((e: KeyboardEvent) => void) | null = null;
+  let layer: ModalLayerHandle | null = null;
+
+  function disposeLayer() {
+    if (!layer) return;
+    const current = layer;
+    layer = null;
+    current.dispose();
+  }
 
   watch(
     [open, () => options.panelRef.value],
     ([isOpen, panel]) => {
-      // 状态切换时先释放旧锁
-      if (release) {
-        release();
-        release = null;
-        if (onDocKey) {
-          document.removeEventListener("keydown", onDocKey);
-          onDocKey = null;
-        }
-      }
+      // 状态切换时先释放旧层
+      disposeLayer();
       if (!isOpen || !panel) return;
-      const closeOnEscape = options.closeOnEscape ?? true;
-      const releaseScroll = options.lockScroll === false ? () => undefined : lockScroll();
-      const releaseFocus = trapFocus(panel, { initialFocus: options.initialFocus?.() ?? null });
-      onDocKey = (event: KeyboardEvent) => {
-        if (event.key !== "Escape" || event.defaultPrevented || !closeOnEscape) return;
-        event.preventDefault();
-        options.onClose("escape");
-      };
-      document.addEventListener("keydown", onDocKey);
-      release = () => {
-        releaseFocus();
-        releaseScroll();
-      };
+      layer = openModalLayer(panel, {
+        onClose: (reason) => options.onClose(reason),
+        initialFocus: options.initialFocus?.() ?? null,
+        closeOnEscape: options.closeOnEscape,
+        lockScroll: options.lockScroll,
+      });
     },
     { flush: "post" },
   );
 
-  onBeforeUnmount(() => {
-    release?.();
-    if (onDocKey) document.removeEventListener("keydown", onDocKey);
-  });
+  onBeforeUnmount(disposeLayer);
 
   function panelOnKeyDown(event: Event) {
-    const kb = event as KeyboardEvent;
-    if (kb.defaultPrevented) return;
-    if (kb.key === "Escape" && (options.closeOnEscape ?? true)) {
-      kb.preventDefault();
-      kb.stopPropagation();
-      options.onClose("escape");
-    }
+    layer?.handleKeyDown(event as KeyboardEvent);
   }
 
   return { panelOnKeyDown };

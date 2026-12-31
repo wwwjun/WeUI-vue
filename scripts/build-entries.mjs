@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 生成按需引入入口（prebuild 运行，也可 `npm run entries` 单独执行）。
+ * 生成按需引入入口（Vue 适配层，prebuild 运行，也可 `npm run entries` 单独执行）。
  *
  * 单一事实来源是 src/index.ts：脚本解析它的 export 行，生成三样东西——
  *  1) src/components/<Dir>/index.ts   该目录的全部公开导出（值 + 类型），作为按需 JS 入口
@@ -15,44 +15,35 @@
  * 依赖闭包由模块图自动传递（style.ts 只 import 直接依赖，依赖的依赖由其自身 style.ts 负责）；
  * 使用 useFloating 的目录自行附带 _floating.css。
  *
+ * index.ts 解析与导出名解析原语单一来源在 WeUI-skill/scripts/shared/entry-common.mjs；
+ * 本文件只保留 Vue 的输出形态（src 内生成物 + style.ts 模块图 + resolver）。
  * 生成文件带勿改标记，src/index.ts 变化后重新运行本脚本即可同步。
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, rmSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseIndexExports, parseExportName } from "../../WeUI-skill/scripts/shared/entry-common.mjs";
 
 const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(PKG_ROOT, "src");
 const COMPONENTS = join(SRC, "components");
 
-// ---------- 解析 src/index.ts ----------
+// ---------- 解析 src/index.ts（统一解析器 → 按组件目录分组） ----------
 
 const indexSrc = readFileSync(join(SRC, "index.ts"), "utf8");
-const RE = /export (type )?\{([\s\S]*?)\} from "\.\/components\/(\w+)\/([^"]+)";/g;
 
 /** dir → { lines: 原始导出行（路径已改写为目录内相对）, order: 首次出现序号 } */
 const dirs = new Map();
 let order = 0;
-for (const m of indexSrc.matchAll(RE)) {
-  const [, typeKw, names, dir, file] = m;
+for (const e of parseIndexExports(indexSrc)) {
+  const m = /^components\/(\w+)\/([^"]+)$/.exec(e.module);
+  if (!m) continue;
+  const [, dir, file] = m;
   if (!dirs.has(dir)) dirs.set(dir, { lines: [], order: order++ });
-  const line = `export ${typeKw ?? ""}{ ${names.trim()} } from "./${file}";`;
-  dirs.get(dir).lines.push(line);
+  dirs.get(dir).lines.push(`export ${e.typeOnly ? "type " : ""}{ ${e.namesRaw.trim()} } from "./${file}";`);
 }
 
 // ---------- 解析 resolver 映射（导出名 → 目录 + 被导入的绑定名） ----------
-
-/** value 导出行里的名字：`default as X` / `Y as X` / `X` */
-function* exportedNames(namesSrc) {
-  for (const raw of namesSrc.split(",")) {
-    const item = raw.trim();
-    if (!item) continue;
-    const alias = item.match(/^(?:(\w+) as )?(\w+)$/);
-    if (!alias) throw new Error(`无法解析导出名: ${item}`);
-    const [, imported, exported] = alias;
-    yield { exported, imported: imported === "default" ? null : (imported ?? exported) };
-  }
-}
 
 const resolverMap2 = {};
 const seen2 = new Set();
@@ -60,7 +51,10 @@ for (const [dir, dirInfo] of [...dirs.entries()].sort((a, b) => a[1].order - b[1
   for (const line of dirInfo.lines) {
     if (line.startsWith("export type")) continue;
     const m = line.match(/export \{([\s\S]*?)\} from/);
-    for (const { exported, imported } of exportedNames(m[1])) {
+    for (const raw of m[1].split(",")) {
+      const item = raw.trim();
+      if (!item) continue;
+      const { exported, imported } = parseExportName(item);
       if (seen2.has(exported)) throw new Error(`resolver 导出名冲突: ${exported}`);
       seen2.add(exported);
       resolverMap2[exported] = { dir, importedName: imported };

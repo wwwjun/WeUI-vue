@@ -89,7 +89,7 @@ check("B: 含 Button 代码", deep.js.includes("ax-button"));
 check("B: 不含 Table 代码", !deep.js.includes("ax-table"));
 check("B: 不含 Tree 代码", !deep.js.includes("ax-tree"));
 check("B: 样式含 Button 样式", deep.cssText.includes("ax-button"));
-check("B: 样式含 base.css", deep.cssText.includes("--visually-hidden-size"));
+check("B: 样式含 base.css", deep.cssText.includes("--focus-ring-width:"));
 
 // ---------- D) 多组件深路径：模块图去重 ----------
 
@@ -105,7 +105,7 @@ function countInCss(text, needle) {
   return text.split(needle).length - 1;
 }
 check("D: 含 Button 与 Select 样式", multi.cssText.includes("ax-button") && multi.cssText.includes("ax-select"));
-check("D: base.css 只打一份", countInCss(multi.cssText, "--visually-hidden-size:") === 1, `出现 ${countInCss(multi.cssText, "--visually-hidden-size:")} 次`);
+check("D: base.css 只打一份", countInCss(multi.cssText, "--focus-ring-width:") === 1, `出现 ${countInCss(multi.cssText, "--focus-ring-width:")} 次`);
 check("D: Button 样式只打一份", countInCss(multi.cssText, "ax-button--primary") === 1, `出现 ${countInCss(multi.cssText, "ax-button--primary")} 次`);
 
 // ---------- C) resolver 契约 ----------

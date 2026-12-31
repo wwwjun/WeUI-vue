@@ -8,6 +8,7 @@ import { computed, nextTick, ref, useId, watch } from "vue";
 import { useFloating } from "../_floating";
 import Icon from "../Icon/Icon.vue";
 import { cx } from "../../utils";
+import { buildTimeColumns, normalizeTime, timeParts } from "@weui-skill/core";
 
 export interface TimePickerProps {
   /** 非受控初始值「HH:mm」 */
@@ -41,28 +42,15 @@ const uid = useId();
 const open = ref(false);
 const draft = ref(value.value);
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
+const { hours, minutes } = buildTimeColumns(props.minuteStep);
 
-/** 校验并规范化「HH:mm」；非法返回 null */
-function normalize(text: string): string | null {
-  const m = /^(\d{1,2}):(\d{1,2})$/.exec(text.trim());
-  if (!m) return null;
-  const h = Number(m[1]);
-  const s = Number(m[2]);
-  if (h > 23 || s > 59) return null;
-  return `${pad2(h)}:${pad2(s)}`;
-}
-
-const hours = Array.from({ length: 24 }, (_, i) => pad2(i));
-const minutes = Array.from({ length: Math.ceil(60 / props.minuteStep) }, (_, i) => pad2((i * props.minuteStep) % 60));
-
-const [hourPart = "00", minutePart = "00"] = value.value.split(":");
-const hour = ref(hourPart);
-const minute = ref(minutePart);
+const initialParts = timeParts(value.value);
+const hour = ref(initialParts.hour);
+const minute = ref(initialParts.minute);
 watch(value, (next) => {
-  const [h = "00", m = "00"] = next.split(":");
-  hour.value = h;
-  minute.value = m;
+  const parts = timeParts(next);
+  hour.value = parts.hour;
+  minute.value = parts.minute;
 });
 
 const panelRef = ref<HTMLElement | null>(null);
@@ -89,7 +77,7 @@ function commit(next: string, prev: string) {
 }
 
 function commitDraft() {
-  const parsed = normalize(draft.value);
+  const parsed = normalizeTime(draft.value);
   if (parsed) commit(parsed, value.value);
 }
 

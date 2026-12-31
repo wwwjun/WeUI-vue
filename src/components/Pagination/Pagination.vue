@@ -9,6 +9,7 @@
 import { computed, ref } from "vue";
 import Dropdown from "../Dropdown/Dropdown.vue";
 import { cx } from "../../utils";
+import { buildPages, clampPage, ellipsisInfo, pageCount } from "@weui-skill/core";
 
 export interface PaginationProps {
   total: number;
@@ -28,8 +29,6 @@ export interface PaginationProps {
   /** 省略号点击步长（向前 / 向后翻），0 表示不可点，默认 5 */
   ellipsisStep?: number;
 }
-
-type PageToken = number | "ellipsis";
 
 const props = withDefaults(defineProps<PaginationProps>(), {
   defaultCurrent: 1,
@@ -52,11 +51,11 @@ const innerSize = ref(props.defaultPageSize);
 const jumpDraft = ref("");
 
 const size = computed(() => pageSizeModel.value ?? innerSize.value);
-const count = computed(() => Math.max(1, Math.ceil(props.total / size.value)));
-const page = computed(() => Math.min(Math.max(1, currentModel.value ?? innerPage.value), count.value));
+const count = computed(() => pageCount(props.total, size.value));
+const page = computed(() => clampPage(currentModel.value ?? innerPage.value, count.value));
 
 function go(next: number, nextSize = size.value) {
-  const clamped = Math.min(Math.max(1, next), Math.max(1, Math.ceil(props.total / nextSize)));
+  const clamped = clampPage(next, pageCount(props.total, nextSize));
   if (currentModel.value === undefined) innerPage.value = clamped;
   else currentModel.value = clamped;
   emit("change", clamped, nextSize);
@@ -80,49 +79,21 @@ function handleJump(event: KeyboardEvent) {
 
 const hidden = computed(() => props.hideOnSinglePage && count.value <= 1);
 
-interface EllipsisInfo {
+interface EllipsisView {
   side: "left" | "right";
   jumpTarget: number | null;
   title: string | null;
   ariaLabel: string | null;
 }
 
-function ellipsisAt(index: number): EllipsisInfo {
-  const tokens = tokensFor.value;
-  const prev = tokens[index - 1];
-  const next = tokens[index + 1];
-  // 方向按间隙中点与当前页比较：间隙页全在当前页之前 → 左（向前翻），之后 → 右
-  const side: "left" | "right" =
-    typeof prev === "number" && typeof next === "number" && (prev + next) / 2 > page.value ? "right" : "left";
-  const step = props.ellipsisStep;
-  const target = side === "left" ? Math.max(1, page.value - step) : Math.min(count.value, page.value + step);
-  const canJump =
-    step > 0 &&
-    !((side === "left" && page.value - step < 1) || (side === "right" && page.value + step > count.value));
-  const back = page.value - target;
-  const forward = target - page.value;
+function ellipsisAt(index: number): EllipsisView {
+  const info = ellipsisInfo(tokensFor.value, index, page.value, count.value, props.ellipsisStep);
   return {
-    side,
-    jumpTarget: canJump ? target : null,
-    title: canJump ? (side === "left" ? `前 ${back} 页` : `后 ${forward} 页`) : null,
-    ariaLabel: canJump ? (side === "left" ? `向前 ${back} 页` : `向后 ${forward} 页`) : null,
+    side: info.side,
+    jumpTarget: info.canJump ? info.target : null,
+    title: info.title,
+    ariaLabel: info.ariaLabel,
   };
-}
-
-function buildPages(current: number, total: number, foldAfter: number): PageToken[] {
-  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  if (total <= foldAfter) return range(1, total);
-  // 折叠：首尾常显，当前页与左右各两页常显，间隙用「…」
-  const keep = new Set([1, total, current - 2, current - 1, current, current + 1, current + 2]);
-  const sorted = [...keep].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
-  const out: PageToken[] = [];
-  let prev = 0;
-  for (const p of sorted) {
-    if (p - prev > 1) out.push("ellipsis");
-    out.push(p);
-    prev = p;
-  }
-  return out;
 }
 
 const tokensFor = computed(() => buildPages(page.value, count.value, props.foldAfter));
