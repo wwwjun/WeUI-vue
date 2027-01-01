@@ -9,12 +9,14 @@
 
 组件库配套文档站（antd 风格：介绍 / 快速上手 / 主题定制 / 组件总览 / 每个组件的实时示例与 API 表），与 React 版同构移植：
 
-- **在线地址（GitHub Pages）**：https://wwwjun.github.io/WeUI-vue/ （推送 main 后由 `.github/workflows/docs.yml` 自动构建部署）
+- **在线地址（GitHub Pages）**：https://wwwjun.github.io/WeUI-vue/ （推送 main 后由 `.github/workflows/docs.yml` 部署 `site/`）
 - **WeUI 生态总览**：https://wwwjun.github.io/WeUI-skill/ （与 React / Svelte / Core / Styles / Skill 一页切换）
 
 ```bash
 npm run docs        # 本地开发（http://localhost:5173）
 npm run docs:build  # 构建到 docs/dist/（静态部署）
+DOCS_BASE=/WeUI-vue/ npm run docs:build  # 构建子路径版静态站（GitHub Pages 用）
+# 把 docs/dist 同步到 site/ 后提交，推送 main 即自动部署
 ```
 
 源码在 `docs/`：`pages/` 是指南页，`content/` 是按类别组织的组件文档（`basic` / `layout` / `display` / `navigation` / `overlay` / `form` / `complex` / `misc` 共 8 类 66 组件），演示直接引用 `src/` 组件源码实时渲染。API 表按 Vue 版接口编写（v-model / 插槽 / 事件差异均有标注）。部署时支持子路径：`DOCS_BASE=/xxx/ npm run docs:build`。
