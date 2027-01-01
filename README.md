@@ -9,7 +9,7 @@
 
 组件库配套文档站（antd 风格：介绍 / 快速上手 / 主题定制 / 组件总览 / 每个组件的实时示例与 API 表），与 React 版同构移植：
 
-- **在线地址（GitHub Pages）**：https://wwwjun.github.io/WeUI-vue/ （推送 main 后由 `.github/workflows/docs.yml` 部署 `site/`）
+- **在线地址（GitHub Pages）**：https://wwwjun.github.io/WeUI-vue/ （推送 main 后由 `.github/workflows/docs.yml` 将 `site/` 发布到 `gh-pages` 分支，GitHub Pages 由该分支提供）
 - **WeUI 生态总览**：https://wwwjun.github.io/WeUI-skill/ （与 React / Svelte / Core / Styles / Skill 一页切换）
 
 ```bash
