@@ -9,6 +9,7 @@
 import {
   computed,
   inject,
+  nextTick,
   onBeforeUnmount,
   provide,
   reactive,
@@ -152,6 +153,19 @@ export function useFloating(options: FloatingOptions) {
     },
     { flush: "post" },
   );
+
+  // open → false（Esc / 点外部 / 使用方关闭）时焦点回归触发器：
+  // 面板卸载后焦点落在 body 时还给锚点；用户已把焦点移到别处（如点在外部按钮上）时不抢焦点。
+  // 组件整体卸载的回归在 onBeforeUnmount，这里补「仅面板关闭」的路径。
+  watch(options.open, async (o) => {
+    if (o || (options.returnFocus ?? true) === false) return;
+    await nextTick();
+    const anchor = options.anchor.value;
+    if (!anchor || !document.contains(anchor)) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) return;
+    anchor.focus();
+  });
 
   // 显示之后：移入焦点、接通 Esc 与点击外部、关闭时焦点回归
   watch(visible, (visible) => {

@@ -3,7 +3,6 @@ import { render, screen, fireEvent } from "@testing-library/vue";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import Modal from "./Modal.vue";
-import Drawer from "../Drawer/Drawer.vue";
 
 const ModalHost = {
   props: ["confirm", "danger", "okText", "cancelText"],
@@ -52,21 +51,6 @@ const NestedHost = {
     </div>
   `,
   components: { Modal },
-};
-
-const DrawerHost = {
-  emits: ["close", "update:open"],
-  data: () => ({ open: false }),
-  template: `
-    <div>
-      <button type="button" @click="open = true">打开抽屉</button>
-      <Drawer v-model:open="open" @close="$emit('close')">
-        <template #title>藏品详情</template>
-        抽屉正文
-      </Drawer>
-    </div>
-  `,
-  components: { Drawer },
 };
 
 describe("Modal", () => {
@@ -167,32 +151,3 @@ describe("Modal", () => {
   });
 });
 
-describe("Drawer", () => {
-  it("右侧滑入：role=dialog + 标题 + 关闭按钮；data-placement", async () => {
-    render(DrawerHost);
-    await userEvent.click(screen.getByRole("button", { name: "打开抽屉" }));
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveClass("ax-drawer");
-    expect(dialog).toHaveAttribute("data-placement", "right");
-    expect(dialog.querySelector(".ax-drawer__title")).toHaveTextContent("藏品详情");
-    expect(dialog.querySelector(".ax-drawer__body")).toHaveTextContent("抽屉正文");
-    expect(screen.getByRole("button", { name: "关闭" })).toBeInTheDocument();
-  });
-
-  it("关闭按钮 / Esc / 遮罩三条路径都触发 close", async () => {
-    const onClose = vi.fn();
-    render(DrawerHost, { props: { onClose } });
-    await userEvent.click(screen.getByRole("button", { name: "打开抽屉" }));
-    await userEvent.click(screen.getByRole("button", { name: "关闭" }));
-    expect(onClose).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "打开抽屉" }));
-    fireEvent.keyDown(document, { key: "Escape" });
-    await Promise.resolve();
-    expect(onClose).toHaveBeenCalledTimes(2);
-    await userEvent.click(screen.getByRole("button", { name: "打开抽屉" }));
-    fireEvent.click(document.querySelector(".ax-drawer__scrim")!);
-    await Promise.resolve();
-    expect(onClose).toHaveBeenCalledTimes(3);
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-});

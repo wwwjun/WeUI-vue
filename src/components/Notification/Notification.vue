@@ -24,7 +24,7 @@ const props = withDefaults(defineProps<NotificationProps>(), { type: "success", 
 const emit = defineEmits<{ close: [] }>();
 
 const attrs = useAttrs();
-const model = defineModel<boolean>("open");
+const model = defineModel<boolean>("open", { default: undefined });
 const innerOpen = ref(props.defaultOpen);
 const open = computed(() => model.value ?? innerOpen.value);
 
@@ -37,11 +37,12 @@ function setOpen(next: boolean) {
 watch(
   [open, () => props.duration],
   ([isOpen, duration]) => {
-    if (!isOpen) return;
-    const timer = window.setTimeout(() => setOpen(false), duration);
+    if (!isOpen || duration <= 0) return;
+    // 自动关闭走 close()，与手动关闭同一条回调路径（onClose 不漏发）
+    const timer = window.setTimeout(() => close(), duration);
     return () => window.clearTimeout(timer);
   },
-  { flush: "post" },
+  { flush: "post", immediate: true },
 );
 
 function close() {
