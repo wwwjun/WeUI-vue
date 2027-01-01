@@ -1,0 +1,62 @@
+name: Docs (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "src/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+# Pages 部署需要写权限与 OIDC
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只保留一次部署，避免并发覆盖
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 生成主题与组件入口（已 gitignore，须先于构建生成）
+        run: |
+          npm run themes
+          npm run entries
+      - name: 配置 Pages（首次运行自动启用）
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: 构建文档站
+        run: npm run docs:build
+        env:
+          # Pages 以 https://<owner>.github.io/WeUI-vue/ 子路径提供服务
+          DOCS_BASE: /WeUI-vue/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,7 +1,8 @@
 {
   "name": "@weui-skill/vue",
   "version": "0.1.0",
-  "description": "宋代美学风格的 Vue3 组件库（@weui-skill/react 的 Vue 版本）：组件样式与主题与 React 版完全同源，ax- BEM 类名一致，换风格只换主题文件。",
+  "description": "宋代美学风格的 Vue3 组件库（@weui-skill/react 的 Vue 版本）：组件样式与主题与 React 版完全同源，ax- BEM 类名一致，换风格只换主题文件；在线文档：https://wwwjun.github.io/WeUI-vue/",
+  "homepage": "https://wwwjun.github.io/WeUI-vue/",
   "type": "module",
   "license": "UNLICENSED",
   "repository": {
